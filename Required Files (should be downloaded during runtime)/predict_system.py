@@ -13,33 +13,33 @@
 # limitations under the License.
 
 import os
-import sys
 import subprocess
+import sys
 
 __dir__ = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(__dir__)
 sys.path.insert(0, os.path.abspath(os.path.join(__dir__, '../')))
 
 os.environ["FLAGS_allocator_strategy"] = 'auto_growth'
-import cv2
 import json
-import numpy as np
-import time
 import logging
+import time
 from copy import deepcopy
 
-from ppocr.utils.utility import get_image_file_list, check_and_read
+import cv2
+import numpy as np
 from ppocr.utils.logging import get_logger
-from ppocr.utils.visual import draw_ser_results, draw_re_results
-from tools.infer.predict_system import TextSystem
+from ppocr.utils.utility import check_and_read, get_image_file_list
+from ppocr.utils.visual import draw_re_results, draw_ser_results
 from ppstructure.layout.predict_layout import LayoutPredictor
 from ppstructure.table.predict_table import TableSystem, to_excel
-from ppstructure.utility import parse_args, draw_structure_result
+from ppstructure.utility import draw_structure_result, parse_args
+from tools.infer.predict_system import TextSystem
 
 logger = get_logger()
 
 
-class StructureSystem(object):
+class StructureSystem:
     def __init__(self, args):
         self.mode = args.mode
         self.recovery = args.recovery
@@ -191,12 +191,12 @@ def save_structure_res(res, save_folder, img_name, img_idx=0):
     res_cp = deepcopy(res)
     # save res
     with open(
-            os.path.join(excel_save_folder, 'res_{}.txt'.format(img_idx)),
+            os.path.join(excel_save_folder, f'res_{img_idx}.txt'),
             'w',
             encoding='utf8') as f:
         for region in res_cp:
             roi_img = region.pop('img')
-            f.write('{}\n'.format(json.dumps(region)))
+            f.write(f'{json.dumps(region)}\n')
 
             if region['type'].lower() == 'table' and len(region[
                     'res']) > 0 and 'html' in region['res']:
@@ -223,7 +223,7 @@ def main(args):
     img_num = len(image_file_list)
 
     for i, image_file in enumerate(image_file_list):
-        logger.info("[{}/{}] {}".format(i, img_num, image_file))
+        logger.info(f"[{i}/{img_num}] {image_file}")
         img, flag_gif, flag_pdf = check_and_read(image_file)
         img_name = os.path.basename(image_file).split('.')[0]
 
@@ -231,11 +231,11 @@ def main(args):
             from pdf2docx.converter import Converter
             os.makedirs(args.output, exist_ok=True)
             docx_file = os.path.join(args.output,
-                                     '{}_api.docx'.format(img_name))
+                                     f'{img_name}_api.docx')
             cv = Converter(image_file)
             cv.convert(docx_file)
             cv.close()
-            logger.info('docx save to {}'.format(docx_file))
+            logger.info(f'docx save to {docx_file}')
             continue
 
         if not flag_gif and not flag_pdf:
@@ -243,7 +243,7 @@ def main(args):
 
         if not flag_pdf:
             if img is None:
-                logger.error("error in loading image:{}".format(image_file))
+                logger.error(f"error in loading image:{image_file}")
                 continue
             imgs = [img]
         else:
@@ -253,7 +253,7 @@ def main(args):
         for index, img in enumerate(imgs):
             res, time_dict = structure_sys(img, img_idx=index)
             img_save_path = os.path.join(save_folder, img_name,
-                                         'show_{}.jpg'.format(index))
+                                         f'show_{index}.jpg')
             os.makedirs(os.path.join(save_folder, img_name), exist_ok=True)
             if structure_sys.mode == 'structure' and res != []:
                 draw_img = draw_structure_result(img, res, args.vis_font_path)
@@ -268,7 +268,7 @@ def main(args):
 
                 with open(
                         os.path.join(save_folder, img_name,
-                                     'res_{}_kie.txt'.format(index)),
+                                     f'res_{index}_kie.txt'),
                         'w',
                         encoding='utf8') as f:
                     res_str = '{}\t{}\n'.format(
@@ -280,9 +280,12 @@ def main(args):
                     f.write(res_str)
             if res != []:
                 cv2.imwrite(img_save_path, draw_img)
-                logger.info('result save to {}'.format(img_save_path))
+                logger.info(f'result save to {img_save_path}')
             if args.recovery and res != []:
-                from ppstructure.recovery.recovery_to_doc import sorted_layout_boxes, convert_info_docx
+                from ppstructure.recovery.recovery_to_doc import (
+                    convert_info_docx,
+                    sorted_layout_boxes,
+                )
                 h, w, _ = img.shape
                 res = sorted_layout_boxes(res, w)
                 all_res += res
@@ -291,8 +294,7 @@ def main(args):
             try:
                 convert_info_docx(img, all_res, save_folder, img_name)
             except Exception as ex:
-                logger.error("error in layout recovery image:{}, err msg: {}".
-                             format(image_file, ex))
+                logger.error(f"error in layout recovery image:{image_file}, err msg: {ex}")
                 continue
         logger.info("Predict time : {:.3f}s".format(time_dict['all']))
 
@@ -304,8 +306,8 @@ if __name__ == "__main__":
         total_process_num = args.total_process_num
         for process_id in range(total_process_num):
             cmd = [sys.executable, "-u"] + sys.argv + [
-                "--process_id={}".format(process_id),
-                "--use_mp={}".format(False)
+                f"--process_id={process_id}",
+                f"--use_mp={False}"
             ]
             p = subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stdout)
             p_list.append(p)

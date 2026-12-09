@@ -7,21 +7,20 @@ sys.path.insert(0, os.path.abspath(os.path.join(__dir__, '..')))
 sys.path.insert(0, os.path.abspath(os.path.join(__dir__, '../..')))
 
 os.environ["FLAGS_allocator_strategy"] = 'auto_growth'
-import cv2
 import copy
 import logging
-import numpy as np
 import time
-import tools.infer.predict_rec as predict_rec
-import tools.infer.predict_det as predict_det
-import tools.infer.utility as utility
-from tools.infer.predict_system import sorted_boxes
-from ppocr.utils.utility import get_image_file_list, check_and_read
+
+import cv2
+import numpy as np
+import ppstructure.table.predict_structure as predict_strture
 from ppocr.utils.logging import get_logger
+from ppocr.utils.utility import check_and_read, get_image_file_list
 from ppstructure.table.matcher import TableMatch
 from ppstructure.table.table_master_match import TableMasterMatcher
 from ppstructure.utility import parse_args
-import ppstructure.table.predict_structure as predict_strture
+from tools.infer import predict_det, predict_rec, utility
+from tools.infer.predict_system import sorted_boxes
 
 logger = get_logger()
 
@@ -34,14 +33,14 @@ def expand(pix, det_box, shape):
     tmp_x1 = x1 + pix
     tmp_y0 = y0 - pix
     tmp_y1 = y1 + pix
-    x0_ = tmp_x0 if tmp_x0 >= 0 else 0
-    x1_ = tmp_x1 if tmp_x1 <= w else w
-    y0_ = tmp_y0 if tmp_y0 >= 0 else 0
-    y1_ = tmp_y1 if tmp_y1 <= h else h
+    x0_ = max(tmp_x0, 0)
+    x1_ = min(tmp_x1, w)
+    y0_ = max(tmp_y0, 0)
+    y1_ = min(tmp_y1, h)
     return x0_, y0_, x1_, y1_
 
 
-class TableSystem(object):
+class TableSystem:
     def __init__(self, args, text_detector=None, text_recognizer=None):
         self.args = args
         if not args.show_log:
@@ -109,8 +108,7 @@ class TableSystem(object):
             box = [x_min, y_min, x_max, y_max]
             r_boxes.append(box)
         dt_boxes = np.array(r_boxes)
-        logger.debug("dt_boxes num : {}, elapse : {}".format(
-            len(dt_boxes), det_elapse))
+        logger.debug(f"dt_boxes num : {len(dt_boxes)}, elapse : {det_elapse}")
         if dt_boxes is None:
             return None, None
 
@@ -121,8 +119,7 @@ class TableSystem(object):
             text_rect = img[int(y0):int(y1), int(x0):int(x1), :]
             img_crop_list.append(text_rect)
         rec_res, rec_elapse = self.text_recognizer(img_crop_list)
-        logger.debug("rec_res num  : {}, elapse : {}".format(
-            len(rec_res), rec_elapse))
+        logger.debug(f"rec_res num  : {len(rec_res)}, elapse : {rec_elapse}")
         return dt_boxes, rec_res, det_elapse, rec_elapse
 
 
@@ -154,23 +151,23 @@ def main(args):
     f_html.write("</tr>\n")
 
     for i, image_file in enumerate(image_file_list):
-        logger.info("[{}/{}] {}".format(i, img_num, image_file))
+        logger.info(f"[{i}/{img_num}] {image_file}")
         img, flag, _ = check_and_read(image_file)
         excel_path = os.path.join(
             args.output, os.path.basename(image_file).split('.')[0] + '.xlsx')
         if not flag:
             img = cv2.imread(image_file)
         if img is None:
-            logger.error("error in loading image:{}".format(image_file))
+            logger.error(f"error in loading image:{image_file}")
             continue
         starttime = time.time()
         pred_res, _ = table_sys(img)
         pred_html = pred_res['html']
         logger.info(pred_html)
         to_excel(pred_html, excel_path)
-        logger.info('excel saved to {}'.format(excel_path))
+        logger.info(f'excel saved to {excel_path}')
         elapse = time.time() - starttime
-        logger.info("Predict time : {:.3f}s".format(elapse))
+        logger.info(f"Predict time : {elapse:.3f}s")
 
         if len(pred_res['cell_bbox']) > 0 and len(pred_res['cell_bbox'][
                 0]) == 4:
@@ -205,8 +202,8 @@ if __name__ == "__main__":
         total_process_num = args.total_process_num
         for process_id in range(total_process_num):
             cmd = [sys.executable, "-u"] + sys.argv + [
-                "--process_id={}".format(process_id),
-                "--use_mp={}".format(False)
+                f"--process_id={process_id}",
+                f"--use_mp={False}"
             ]
             p = subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stdout)
             p_list.append(p)
