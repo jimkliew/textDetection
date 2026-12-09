@@ -1,9 +1,8 @@
 from PIL import Image
-import numpy as np
-import cv2
+
 
 def resize_image(image, target_size=(640, 480)):
-    image.thumbnail(target_size, Image.ANTIALIAS)
+    image.thumbnail(target_size, Image.LANCZOS)
     return image
 
 def convert_to_grayscale(image):
